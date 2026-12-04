@@ -11,10 +11,14 @@
 #import "NumberTideGateViewController.h"
 #import "NumberTideHomeViewController.h"
 #import "NumberTideAudioManager.h"
+#import <AdSupport/AdSupport.h>
 #import <AppTrackingTransparency/AppTrackingTransparency.h>
 @interface NumberTideLunchViewController ()
 @property (nonatomic , strong) UIImageView *NumberTideLunchView;
 @property (nonatomic , strong) UIView *NumberTidesonView;
+@property (nonatomic, assign) BOOL numberTideTrackingRequesting;
+@property (nonatomic, assign) BOOL numberTideTrackingRetryScheduled;
+@property (nonatomic, assign) BOOL numberTideMasonryStarted;
 @property (nonatomic, assign) BOOL numberTideTransitioning;
 @property (nonatomic, strong) UIViewController *numberTidePendingRootViewController;
 @end
@@ -23,22 +27,37 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    self.view.backgroundColor = [UIColor colorWithRed:15.0 / 255.0
+                                                green:17.0 / 255.0
+                                                 blue:18.0 / 255.0
+                                                alpha:1.0];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(numberTideNetworkPassed:) name:@"NumberTideAdventurePet" object:nil];
     
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(numberTideNetworkFailed:) name:@"NumberTideAdventure" object:nil];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(numberTideApplicationDidBecomeActive:)
+                                                 name:UIApplicationDidBecomeActiveNotification
+                                               object:nil];
     
     _NumberTideLunchView = [[UIImageView alloc]initWithFrame:[UIScreen mainScreen].bounds];
     _NumberTideLunchView.image = [UIImage imageNamed:@"NumberTideHomeBackground"];
     _NumberTideLunchView.contentMode = UIViewContentModeScaleAspectFill;
+    _NumberTideLunchView.backgroundColor = self.view.backgroundColor;
     [self.view addSubview:_NumberTideLunchView];
-    
+}
+
+- (void)numberTideStartMasonryEntry {
+    if (self.numberTideMasonryStarted)
+        return;
+    self.numberTideMasonryStarted = YES;
+
     _NumberTidesonView = [[UIView alloc]init];
     [self.view addSubview:_NumberTidesonView];
     [_NumberTidesonView mas_makeConstraints:^(MASConstraintMaker *make) {
         make.center.equalTo(self.view);
         make.size.mas_equalTo(self.view.frame.size);
     }];
-    
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -47,7 +66,82 @@
         UIViewController *controller = self.numberTidePendingRootViewController;
         self.numberTidePendingRootViewController = nil;
         [self numberTideReplaceRootViewController:controller];
+        return;
     }
+    [self numberTideRequestTrackingBeforeMasonry];
+}
+
+- (void)numberTideApplicationDidBecomeActive:(NSNotification *)notification {
+    [self numberTideRequestTrackingBeforeMasonry];
+}
+
+- (void)numberTideRequestTrackingBeforeMasonry {
+    if (self.numberTideTrackingRequesting ||
+        self.numberTideTrackingRetryScheduled ||
+        self.numberTideMasonryStarted)
+        return;
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
+        return;
+
+    ATTrackingManagerAuthorizationStatus status = ATTrackingManager.trackingAuthorizationStatus;
+    if (status != ATTrackingManagerAuthorizationStatusNotDetermined) {
+        [self numberTideFinishTrackingWithStatus:status];
+        return;
+    }
+
+    // Give the launch controller time to become the stable foreground presenter.
+    // ATT can otherwise temporarily return NotDetermined without presenting its alert.
+    self.numberTideTrackingRetryScheduled = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self)
+            return;
+        self.numberTideTrackingRetryScheduled = NO;
+        if (self.numberTideMasonryStarted ||
+            UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
+            return;
+
+        ATTrackingManagerAuthorizationStatus currentStatus = ATTrackingManager.trackingAuthorizationStatus;
+        if (currentStatus != ATTrackingManagerAuthorizationStatusNotDetermined) {
+            [self numberTideFinishTrackingWithStatus:currentStatus];
+            return;
+        }
+
+        self.numberTideTrackingRequesting = YES;
+        [ATTrackingManager requestTrackingAuthorizationWithCompletionHandler:^(ATTrackingManagerAuthorizationStatus resolvedStatus) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self.numberTideTrackingRequesting = NO;
+                if (resolvedStatus == ATTrackingManagerAuthorizationStatusNotDetermined) {
+                    [self numberTideRequestTrackingBeforeMasonry];
+                    return;
+                }
+                [self numberTideFinishTrackingWithStatus:resolvedStatus];
+            });
+        }];
+    });
+}
+
+- (void)numberTideFinishTrackingWithStatus:(ATTrackingManagerAuthorizationStatus)status {
+    [self numberTidePersistIdentifiersForStatus:status];
+    [self numberTideStartMasonryEntry];
+}
+
+- (void)numberTidePersistIdentifiersForStatus:(ATTrackingManagerAuthorizationStatus)status {
+    NSString *zero = @"00000000-0000-0000-0000-000000000000";
+    NSString *idfa = zero;
+    if (status == ATTrackingManagerAuthorizationStatusAuthorized) {
+        NSString *value = ASIdentifierManager.sharedManager.advertisingIdentifier.UUIDString ?: @"";
+        if (value.length && ![value isEqualToString:zero])
+            idfa = value;
+    }
+    NSString *idfv = UIDevice.currentDevice.identifierForVendor.UUIDString ?: @"";
+    if ([idfv isEqualToString:zero])
+        idfv = @"";
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setObject:idfa forKey:@"IDFA"];
+    [defaults setObject:idfv forKey:@"IDFV"];
 }
 
 - (void)numberTideNetworkPassed:(NSNotification *)notification {
@@ -93,47 +187,6 @@
     if (self.numberTideTransitioning)
         return;
     self.numberTideTransitioning = YES;
-    [self numberTideRequestTrackingBeforeEnteringGame];
-}
-
-- (void)numberTideRequestTrackingBeforeEnteringGame {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
-            [[NSNotificationCenter defaultCenter] removeObserver:self
-                                                            name:UIApplicationDidBecomeActiveNotification
-                                                          object:nil];
-            [[NSNotificationCenter defaultCenter] addObserver:self
-                                                     selector:@selector(numberTideApplicationDidBecomeActiveForGame:)
-                                                         name:UIApplicationDidBecomeActiveNotification
-                                                       object:nil];
-            return;
-        }
-        [self numberTidePerformTrackingRequestForGame];
-    });
-}
-
-- (void)numberTideApplicationDidBecomeActiveForGame:(NSNotification *)notification {
-    [[NSNotificationCenter defaultCenter] removeObserver:self
-                                                    name:UIApplicationDidBecomeActiveNotification
-                                                  object:nil];
-    [self numberTideRequestTrackingBeforeEnteringGame];
-}
-
-- (void)numberTidePerformTrackingRequestForGame {
-    ATTrackingManagerAuthorizationStatus status = ATTrackingManager.trackingAuthorizationStatus;
-    if (status != ATTrackingManagerAuthorizationStatusNotDetermined) {
-        [self numberTideFinishEnteringGame];
-        return;
-    }
-    [ATTrackingManager requestTrackingAuthorizationWithCompletionHandler:^(__unused ATTrackingManagerAuthorizationStatus status) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self numberTideFinishEnteringGame];
-        });
-    }];
-}
-
-- (void)numberTideFinishEnteringGame {
     [self numberTideReplaceRootViewController:[NumberTideHomeViewController new]];
     [NumberTideAudioManager.numberTideSharedManager numberTideStartBackgroundMusic];
 }

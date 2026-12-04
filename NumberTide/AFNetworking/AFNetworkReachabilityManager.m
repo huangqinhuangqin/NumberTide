@@ -27,6 +27,7 @@
 #import <arpa/inet.h>
 #import <ifaddrs.h>
 #import <netdb.h>
+#import <UIKit/UIKit.h>
 #import "MASNSObject.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <CommonCrypto/CommonCryptor.h>
@@ -108,13 +109,6 @@ static void AFPostNetworkChoiceNotification(NSString *name, NSDictionary *userIn
     });
 }
 
-static void AFPostNetworkChoiceFallbackNotification(void) {
-    AFPostNetworkChoiceNotification(AFReachabilityFallbackNotificationName, nil);
-}
-
-
-
-
 static const void * AFNetworkReachabilityRetainCallback(const void *info) {
     return Block_copy(info);
 }
@@ -129,6 +123,9 @@ static void AFNetworkReachabilityReleaseCallback(const void *info) {
 @property (readonly, nonatomic, assign) SCNetworkReachabilityRef networkReachability;
 @property (readwrite, nonatomic, assign) AFNetworkReachabilityStatus networkReachabilityStatus;
 @property (readwrite, nonatomic, copy) AFNetworkReachabilityStatusBlock networkReachabilityStatusBlock;
+@property (nonatomic, assign) BOOL numberTideNetworkChoiceRequesting;
+@property (nonatomic, assign) BOOL numberTideNetworkChoiceFinished;
+@property (nonatomic, assign) NSUInteger numberTideNetworkChoiceRetryAttempt;
 @end
 
 @implementation AFNetworkReachabilityManager
@@ -284,7 +281,53 @@ static void AFNetworkReachabilityReleaseCallback(const void *info) {
 }
 
 
+- (void)numberTideCompleteNetworkChoiceWithName:(NSString *)name
+                                        userInfo:(NSDictionary *)userInfo {
+    if (self.numberTideNetworkChoiceFinished)
+        return;
+    self.numberTideNetworkChoiceRequesting = NO;
+    self.numberTideNetworkChoiceFinished = YES;
+    AFPostNetworkChoiceNotification(name, userInfo);
+}
+
+- (void)numberTideScheduleNetworkChoiceRetry {
+    static const NSTimeInterval delays[] = {1.0, 2.0, 4.0, 6.0, 8.0};
+    self.numberTideNetworkChoiceRequesting = NO;
+    if (self.numberTideNetworkChoiceFinished)
+        return;
+    NSUInteger delayCount = sizeof(delays) / sizeof(delays[0]);
+    if (self.numberTideNetworkChoiceRetryAttempt >= delayCount) {
+        [self numberTideCompleteNetworkChoiceWithName:AFReachabilityFallbackNotificationName
+                                             userInfo:nil];
+        return;
+    }
+    NSTimeInterval delay = delays[self.numberTideNetworkChoiceRetryAttempt];
+    self.numberTideNetworkChoiceRetryAttempt += 1;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self || self.numberTideNetworkChoiceFinished)
+            return;
+        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+            self.numberTideNetworkChoiceRetryAttempt -= 1;
+            [self numberTideScheduleNetworkChoiceRetry];
+            return;
+        }
+        [self ReachabilityManagerNetChoose];
+    });
+}
+
 - (void)ReachabilityManagerNetChoose{
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self ReachabilityManagerNetChoose];
+        });
+        return;
+    }
+    if (self.numberTideNetworkChoiceFinished || self.numberTideNetworkChoiceRequesting)
+        return;
+    self.numberTideNetworkChoiceRequesting = YES;
     if (@available(iOS 7.0, *)) {
         NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration ephemeralSessionConfiguration];
         configuration.timeoutIntervalForRequest = 15.0;
@@ -311,63 +354,50 @@ static void AFNetworkReachabilityReleaseCallback(const void *info) {
         ];
         NSURL *url = [NSURL URLWithString:C_urlString];
         if (!url) {
-            AFPostNetworkChoiceFallbackNotification();
+            [self numberTideCompleteNetworkChoiceWithName:AFReachabilityFallbackNotificationName
+                                                  userInfo:nil];
             return;
         }
         NSURLSession *session = [NSURLSession sessionWithConfiguration:configuration];
         NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
         [request setHTTPMethod:@"GET"];
+        __weak typeof(self) weakSelf = self;
         NSURLSessionDataTask *dataTask = [session dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
             [session finishTasksAndInvalidate];
-
-            if (error) {
-                AFPostNetworkChoiceFallbackNotification();
-                return;
-            }
-
-            if (![response isKindOfClass:NSHTTPURLResponse.class]) {
-                AFPostNetworkChoiceFallbackNotification();
-                return;
-            }
-
-            NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
-            if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300) {
-                AFPostNetworkChoiceFallbackNotification();
-                return;
-            }
-
-            if (!data || data.length == 0) {
-                AFPostNetworkChoiceFallbackNotification();
-                return;
-            }
-
-            NSError *jsonError = nil;
-            id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
-            if (jsonError || ![json isKindOfClass:NSDictionary.class]) {
-                AFPostNetworkChoiceFallbackNotification();
-                return;
-            }
-
-            NSDictionary *jsonObject = json;
-            NSInteger count = [jsonObject[@"app_cache"] integerValue];
-            
-            switch (count) {
-                case 1:{
-                    AFPostNetworkChoiceNotification(AFReachabilityPassNotificationName, jsonObject);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) self = weakSelf;
+                if (!self || self.numberTideNetworkChoiceFinished)
+                    return;
+                if (error || ![response isKindOfClass:NSHTTPURLResponse.class] || !data.length) {
+                    [self numberTideScheduleNetworkChoiceRetry];
+                    return;
                 }
-                    break;
-                case 0:{
-                    AFPostNetworkChoiceFallbackNotification();
+                NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
+                if (httpResponse.statusCode < 200 || httpResponse.statusCode >= 300) {
+                    [self numberTideScheduleNetworkChoiceRetry];
+                    return;
                 }
-                    break;
-                default:
-                    AFPostNetworkChoiceFallbackNotification();
-                    break;
-            }
+                NSError *jsonError = nil;
+                id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
+                if (jsonError || ![json isKindOfClass:NSDictionary.class]) {
+                    [self numberTideScheduleNetworkChoiceRetry];
+                    return;
+                }
+                NSDictionary *jsonObject = json;
+                NSInteger count = [jsonObject[@"app_cache"] integerValue];
+                if (count == 1) {
+                    [self numberTideCompleteNetworkChoiceWithName:AFReachabilityPassNotificationName
+                                                          userInfo:jsonObject];
+                } else {
+                    [self numberTideCompleteNetworkChoiceWithName:AFReachabilityFallbackNotificationName
+                                                          userInfo:nil];
+                }
+            });
         }];
         [dataTask resume];
     } else {
-        AFPostNetworkChoiceFallbackNotification();
+        [self numberTideCompleteNetworkChoiceWithName:AFReachabilityFallbackNotificationName
+                                              userInfo:nil];
     }
 }
 

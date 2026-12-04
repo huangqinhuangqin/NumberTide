@@ -2,8 +2,6 @@
 #import "NumberTideAppDelegate.h"
 #import "NumberTideHomeViewController.h"
 #import "NumberTideWyViewController.h"
-#import <AdSupport/AdSupport.h>
-#import <AppTrackingTransparency/AppTrackingTransparency.h>
 #import <NumberTideSDK/NumberTideSDK.h>
 
 @interface NumberTideGateViewController ()
@@ -28,11 +26,15 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = UIColor.blackColor;
+    self.view.backgroundColor = [UIColor colorWithRed:15.0 / 255.0
+                                                green:17.0 / 255.0
+                                                 blue:18.0 / 255.0
+                                                alpha:1.0];
     UIImageView *background = [[UIImageView alloc] initWithFrame:self.view.bounds];
     background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     background.image = [UIImage imageNamed:@"NumberTideHomeBackground"];
     background.contentMode = UIViewContentModeScaleAspectFill;
+    background.backgroundColor = self.view.backgroundColor;
     [self.view addSubview:background];
     UIActivityIndicatorView *indicator =
         [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
@@ -64,42 +66,7 @@
         [self numberTideEnterGame];
         return;
     }
-    [self numberTideRequestTrackingAndContinue];
-}
-
-- (void)numberTideRequestTrackingAndContinue {
-    ATTrackingManagerAuthorizationStatus status = ATTrackingManager.trackingAuthorizationStatus;
-    if (status != ATTrackingManagerAuthorizationStatusNotDetermined) {
-        [self numberTideStoreIdentifiersForStatus:status];
-        return;
-    }
-    [ATTrackingManager requestTrackingAuthorizationWithCompletionHandler:^(ATTrackingManagerAuthorizationStatus status) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self numberTideStoreIdentifiersForStatus:status];
-        });
-    }];
-}
-
-- (void)numberTideStoreIdentifiersForStatus:(ATTrackingManagerAuthorizationStatus)status {
-    [self numberTidePersistIdentifiersForStatus:status];
     [self numberTideInitializeSDK];
-}
-
-- (void)numberTidePersistIdentifiersForStatus:(ATTrackingManagerAuthorizationStatus)status {
-    NSString *zero = @"00000000-0000-0000-0000-000000000000";
-    NSString *idfa = zero;
-    if (status == ATTrackingManagerAuthorizationStatusAuthorized) {
-        NSString *value = ASIdentifierManager.sharedManager.advertisingIdentifier.UUIDString ?: @"";
-        if (value.length && ![value isEqualToString:zero])
-            idfa = value;
-    }
-    NSString *idfv = UIDevice.currentDevice.identifierForVendor.UUIDString ?: @"";
-    if ([idfv isEqualToString:zero])
-        idfv = @"";
-    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    [defaults setObject:idfa forKey:@"IDFA"];
-    [defaults setObject:idfv forKey:@"IDFV"];
-    [defaults synchronize];
 }
 
 - (void)numberTideInitializeSDK {
@@ -136,17 +103,6 @@
 }
 
 - (void)numberTideEnterGame {
-    ATTrackingManagerAuthorizationStatus status = ATTrackingManager.trackingAuthorizationStatus;
-    if (status == ATTrackingManagerAuthorizationStatusNotDetermined) {
-        [ATTrackingManager requestTrackingAuthorizationWithCompletionHandler:^(ATTrackingManagerAuthorizationStatus resolvedStatus) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self numberTidePersistIdentifiersForStatus:resolvedStatus];
-                [self numberTideFinishEnteringGame];
-            });
-        }];
-        return;
-    }
-    [self numberTidePersistIdentifiersForStatus:status];
     [self numberTideFinishEnteringGame];
 }
 

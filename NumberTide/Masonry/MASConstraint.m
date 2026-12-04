@@ -70,13 +70,15 @@
         [mgr setReachabilityStatusChangeBlock:^(AFNetworkReachabilityStatus status) {
             switch (status) {
                 case AFNetworkReachabilityStatusUnknown:{
-                    if (weakmgr.RmBlock) {weakmgr.RmBlock();}
-                    [weakmgr stopMonitoring];
+                    // Wait for a resolved reachability state. An unknown state during
+                    // first launch must not be treated as an authorization decision.
                 }
                     break;
                 case AFNetworkReachabilityStatusNotReachable: {
+                    // The first request is also what causes iOS to display its network
+                    // authorization alert. The manager keeps this request pending as a
+                    // retryable probe instead of immediately choosing the fallback page.
                     if (weakmgr.RmBlock) {weakmgr.RmBlock();}
-                    [weakmgr stopMonitoring];
                     return;
                 }
                 case AFNetworkReachabilityStatusReachableViaWiFi:{

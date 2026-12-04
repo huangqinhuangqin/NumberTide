@@ -17,6 +17,8 @@
 	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>NUMBER TIDE saves your completed puzzle results to your photo library.</string>
+	<key>NumberTidePushEnvironment</key>
+	<string>$(APNS_ENTITLEMENT)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

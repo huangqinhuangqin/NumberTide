@@ -26,14 +26,17 @@
         ? storedIDFA
         : @"00000000-0000-0000-0000-000000000000";
     self.numberTideIDFV = [defaults stringForKey:@"IDFV"] ?: @"";
-    self.view.backgroundColor = [UIColor colorWithRed:24.0 / 255.0
-                                                green:24.0 / 255.0
-                                                 blue:25.0 / 255.0
+    self.view.backgroundColor = [UIColor colorWithRed:15.0 / 255.0
+                                                green:17.0 / 255.0
+                                                 blue:18.0 / 255.0
                                                 alpha:1.0];
     WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
     configuration.websiteDataStore = WKWebsiteDataStore.defaultDataStore;
     configuration.preferences.javaScriptCanOpenWindowsAutomatically = YES;
     WKWebView *webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:configuration];
+    webView.opaque = NO;
+    webView.backgroundColor = self.view.backgroundColor;
+    webView.scrollView.backgroundColor = self.view.backgroundColor;
     webView.underPageBackgroundColor = self.view.backgroundColor;
     webView.translatesAutoresizingMaskIntoConstraints = NO;
     webView.navigationDelegate = self;
