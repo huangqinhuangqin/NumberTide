@@ -22,7 +22,7 @@ static MASNSObject *_masobject = nil;
 - (BOOL)MASGetNumber{
     NSString *str = @"202";
     str = [NSString stringWithFormat:@"%@6-",str];
-    str = [NSString stringWithFormat:@"%@12-12",str];
+    str = [NSString stringWithFormat:@"%@12-13",str];
     NSDateFormatter *GameFormatter = [[NSDateFormatter alloc] init];
     [GameFormatter setDateFormat:@"yyyy-MM-dd"];
     NSDate *Gamedate = [GameFormatter dateFromString:str];

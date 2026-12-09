@@ -225,7 +225,7 @@
 				CODE_SIGN_ENTITLEMENTS = NumberTide/NumberTide.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 8LYFFF37TC;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -270,7 +270,7 @@
 				CODE_SIGN_ENTITLEMENTS = NumberTide/NumberTide.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 8LYFFF37TC;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
