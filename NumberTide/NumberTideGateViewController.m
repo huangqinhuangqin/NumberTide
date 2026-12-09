@@ -81,7 +81,8 @@
     
     NSError *error = nil;
     NumberTideSDK *sdk = NumberTideSDK.numberTideShared;
-    if (![sdk numberTideStartWithConfiguration:configuration error:&error]) {
+    if (!sdk.numberTideStarted &&
+        ![sdk numberTideStartWithConfiguration:configuration error:&error]) {
         [self numberTideEnterGame];
         return;
     }

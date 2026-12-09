@@ -1,11 +1,11 @@
 PODS:
   - airbridge-ios-sdk (4.12.0)
-  - NumberTideSDK (1.0.1):
+  - NumberTideSDK (1.1.0):
     - airbridge-ios-sdk (= 4.12.0)
 
 DEPENDENCIES:
   - airbridge-ios-sdk (= 4.12.0)
-  - NumberTideSDK (from `https://github.com/NumberTide/TideAction.git`, tag `1.0.1`)
+  - NumberTideSDK (from `https://github.com/NumberTide/TideAction.git`, tag `1.1.0`)
 
 SPEC REPOS:
   trunk:
@@ -14,17 +14,17 @@ SPEC REPOS:
 EXTERNAL SOURCES:
   NumberTideSDK:
     :git: https://github.com/NumberTide/TideAction.git
-    :tag: 1.0.1
+    :tag: 1.1.0
 
 CHECKOUT OPTIONS:
   NumberTideSDK:
     :git: https://github.com/NumberTide/TideAction.git
-    :tag: 1.0.1
+    :tag: 1.1.0
 
 SPEC CHECKSUMS:
   airbridge-ios-sdk: 473cc8e5c2acbc641c3d3a9585bb4d37cd6def66
-  NumberTideSDK: 37fa284564f13b75d4ebd718f5b53668ecc67c5d
+  NumberTideSDK: c6cc1568f26cca9552c77b1034c79753ea8be26b
 
-PODFILE CHECKSUM: 5b96df60c4558a2652d988242460997431e6a291
+PODFILE CHECKSUM: e2727fb1077e4493348e0a9b215273142244cddc
 
 COCOAPODS: 1.17.0

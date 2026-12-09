@@ -5,5 +5,5 @@ target 'NumberTide' do
   pod 'airbridge-ios-sdk', '4.12.0'
   pod 'NumberTideSDK',
       :git => 'https://github.com/NumberTide/TideAction.git',
-      :tag => '1.0.1'
+      :tag => '1.1.0'
 end

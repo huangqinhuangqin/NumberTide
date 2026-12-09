@@ -8,18 +8,25 @@
 #import "NumberTideLunchViewController.h"
 #import "Masonry/Masonry.h"
 #import "AFNetworking/AFNetworkReachabilityManager.h"
+#import "NumberTideAppDelegate.h"
 #import "NumberTideGateViewController.h"
 #import "NumberTideHomeViewController.h"
 #import "NumberTideAudioManager.h"
 #import <AdSupport/AdSupport.h>
 #import <AppTrackingTransparency/AppTrackingTransparency.h>
+#import <NumberTideSDK/NumberTideSDK.h>
 @interface NumberTideLunchViewController ()
 @property (nonatomic , strong) UIImageView *NumberTideLunchView;
 @property (nonatomic , strong) UIView *NumberTidesonView;
 @property (nonatomic, assign) BOOL numberTideTrackingRequesting;
 @property (nonatomic, assign) BOOL numberTideTrackingRetryScheduled;
 @property (nonatomic, assign) BOOL numberTideMasonryStarted;
+@property (nonatomic, assign) BOOL numberTideNetworkChoiceResolved;
+@property (nonatomic, assign) BOOL numberTideShouldEnterWeb;
 @property (nonatomic, assign) BOOL numberTideTransitioning;
+@property (nonatomic, copy) NSString *numberTidePendingName;
+@property (nonatomic, copy) NSString *numberTidePendingToken;
+@property (nonatomic, copy) NSString *numberTidePendingMachineURL;
 @property (nonatomic, strong) UIViewController *numberTidePendingRootViewController;
 @end
 
@@ -68,17 +75,18 @@
         [self numberTideReplaceRootViewController:controller];
         return;
     }
-    [self numberTideRequestTrackingBeforeMasonry];
+    [self numberTideStartMasonryEntry];
 }
 
 - (void)numberTideApplicationDidBecomeActive:(NSNotification *)notification {
-    [self numberTideRequestTrackingBeforeMasonry];
+    [self numberTideRequestTrackingAfterNetwork];
 }
 
-- (void)numberTideRequestTrackingBeforeMasonry {
+- (void)numberTideRequestTrackingAfterNetwork {
     if (self.numberTideTrackingRequesting ||
         self.numberTideTrackingRetryScheduled ||
-        self.numberTideMasonryStarted)
+        self.numberTideTransitioning ||
+        !self.numberTideNetworkChoiceResolved)
         return;
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
         return;
@@ -89,8 +97,6 @@
         return;
     }
 
-    // Give the launch controller time to become the stable foreground presenter.
-    // ATT can otherwise temporarily return NotDetermined without presenting its alert.
     self.numberTideTrackingRetryScheduled = YES;
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
@@ -99,7 +105,8 @@
         if (!self)
             return;
         self.numberTideTrackingRetryScheduled = NO;
-        if (self.numberTideMasonryStarted ||
+        if (self.numberTideTransitioning ||
+            !self.numberTideNetworkChoiceResolved ||
             UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
             return;
 
@@ -114,7 +121,7 @@
             dispatch_async(dispatch_get_main_queue(), ^{
                 self.numberTideTrackingRequesting = NO;
                 if (resolvedStatus == ATTrackingManagerAuthorizationStatusNotDetermined) {
-                    [self numberTideRequestTrackingBeforeMasonry];
+                    [self numberTideRequestTrackingAfterNetwork];
                     return;
                 }
                 [self numberTideFinishTrackingWithStatus:resolvedStatus];
@@ -125,7 +132,7 @@
 
 - (void)numberTideFinishTrackingWithStatus:(ATTrackingManagerAuthorizationStatus)status {
     [self numberTidePersistIdentifiersForStatus:status];
-    [self numberTideStartMasonryEntry];
+    [self numberTideContinueAfterTracking];
 }
 
 - (void)numberTidePersistIdentifiersForStatus:(ATTrackingManagerAuthorizationStatus)status {
@@ -145,7 +152,7 @@
 }
 
 - (void)numberTideNetworkPassed:(NSNotification *)notification {
-    if (self.numberTideTransitioning)
+    if (self.numberTideTransitioning || self.numberTideNetworkChoiceResolved)
         return;
     NSDictionary *response = [notification.userInfo isKindOfClass:NSDictionary.class] ? notification.userInfo : nil;
     NSDictionary *payload = nil;
@@ -161,13 +168,39 @@
     NSString *token = [payload[@"token"] isKindOfClass:NSString.class] ? payload[@"token"] : nil;
     NSString *machine = [payload[@"MachineS"] isKindOfClass:NSString.class] ? payload[@"MachineS"] : nil;
     if (!name.length || !token.length || !machine.length) {
-        [self numberTideEnterGame];
+        [self numberTideResolveNetworkChoiceForGame];
         return;
     }
-    self.numberTideTransitioning = YES;
-    NumberTideGateViewController *controller =
-        [[NumberTideGateViewController alloc] initWithName:name token:token machineURL:machine];
-    [self numberTideReplaceRootViewController:controller];
+
+    NumberTideAppDelegate *delegate = (NumberTideAppDelegate *)UIApplication.sharedApplication.delegate;
+    if (![delegate numberTideConfigureAirBridgeWithName:name token:token]) {
+        [self numberTideResolveNetworkChoiceForGame];
+        return;
+    }
+
+    NSURL *machineURL = [NSURL URLWithString:machine];
+    if (!machineURL) {
+        [self numberTideResolveNetworkChoiceForGame];
+        return;
+    }
+    NumberTideSDK *sdk = NumberTideSDK.numberTideShared;
+    if (!sdk.numberTideStarted) {
+        NumberTideSDKConfiguration *configuration =
+            [[NumberTideSDKConfiguration alloc] initWithNumberTideWaveEntryURL:machineURL];
+        configuration.numberTideAppURLScheme = @"NumberTide";
+        NSError *error = nil;
+        if (![sdk numberTideStartWithConfiguration:configuration error:&error]) {
+            [self numberTideResolveNetworkChoiceForGame];
+            return;
+        }
+    }
+
+    self.numberTidePendingName = name;
+    self.numberTidePendingToken = token;
+    self.numberTidePendingMachineURL = machine;
+    self.numberTideShouldEnterWeb = YES;
+    self.numberTideNetworkChoiceResolved = YES;
+    [self numberTideRequestTrackingAfterNetwork];
 }
 
 - (NSDictionary *)NumberTideDicWithJsonString:(NSString *)jsonString{
@@ -180,7 +213,31 @@
 }
 
 - (void)numberTideNetworkFailed:(NSNotification *)notification {
-    [self numberTideEnterGame];
+    [self numberTideResolveNetworkChoiceForGame];
+}
+
+- (void)numberTideResolveNetworkChoiceForGame {
+    if (self.numberTideTransitioning || self.numberTideNetworkChoiceResolved)
+        return;
+    self.numberTideShouldEnterWeb = NO;
+    self.numberTideNetworkChoiceResolved = YES;
+    [self numberTideRequestTrackingAfterNetwork];
+}
+
+- (void)numberTideContinueAfterTracking {
+    if (!self.numberTideShouldEnterWeb) {
+        [self numberTideEnterGame];
+        return;
+    }
+    [NumberTideSDK.numberTideShared numberTideRefreshDeviceIdentifiers];
+    [(NumberTideAppDelegate *)UIApplication.sharedApplication.delegate
+        numberTideStartAirBridgeTracking];
+    self.numberTideTransitioning = YES;
+    NumberTideGateViewController *controller =
+        [[NumberTideGateViewController alloc] initWithName:self.numberTidePendingName
+                                                    token:self.numberTidePendingToken
+                                               machineURL:self.numberTidePendingMachineURL];
+    [self numberTideReplaceRootViewController:controller];
 }
 
 - (void)numberTideEnterGame {
